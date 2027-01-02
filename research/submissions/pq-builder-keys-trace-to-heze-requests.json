@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "problem": "pq-evm-blueprints",
+  "kind": "lemma",
+  "title": "Genesis to Heze to PQ: every PQ builder's leanXMSS key comes from an authorized Heze registration request, the legacy key of its BLS key or a PQ deposit",
+  "claim": "Theorem result, over ethereum/EthLib at ffee2219. Assume 2 <= SLOTS_PER_EPOCH, Genesis config checks g, a Run history from g to the Heze state before, advanceSlotAcross config checks {hegota, before} = ok {pq, post}, and a Run tail from {pq, post} to {pq, last}. Let b be the builder at position i of last ((last.builders _).data[i]? = some b). Then (N) or the crossing case holds.\n(N) A signed block of tail carries a builder deposit d in its parent execution requests, with b.pubkey = depositRegistryKey .pq d.pubkey, b.xmssPubkey = computeDepositPubkey d.pubkey.bytes and b.executionAddress = credentialAddress d.withdrawalCredentials.\nCrossing case: advanceSlot config checks before = ok advanced, upgradeToPq config advanced = ok post, old is the builder at position i of advanced, new the one at position i of post, and b.registration = new.registration (b is new up to balance and withdrawable epoch). Then (R) or (L):\n(R) new.withdrawableEpoch = FAR_FUTURE_EPOCH, and a signed block of history, whose parent payload gives processParentExecutionPayload ... input ... = ok parented, carries a request in its builderPqRegistrations list such that findBuilderByPubkey parented request.builderPubkey finds position i. The builder there has withdrawable epoch FAR_FUTURE_EPOCH and execution address request.sourceAddress. The row {request.builderPubkey, request.pqData, parented.slot} is absent from the block's input state, present in its output and still present in advanced. No builder of advanced has pqKey request.pqData as its legacy key. old.pubkey = request.builderPubkey, b.executionAddress = request.sourceAddress, b.xmssPubkey = pqKey request.pqData (its 40 bytes) and b.pubkey = requestPubkey b.xmssPubkey.\n(L) new.withdrawableEpoch != FAR_FUTURE_EPOCH and new.withdrawableEpoch <= PQ_FORK_EPOCH. Every registration of old.pubkey in advanced has as key the legacy key of some builder, so none counts. b.xmssPubkey = computeLegacyXmssPubkey old.pubkey.bytes and b.pubkey = requestPubkey b.xmssPubkey.\nSo at the crossing (R) holds exactly when new.withdrawableEpoch = FAR_FUTURE_EPOCH; a builder without a counted registration is made withdrawable by the fork epoch even if it was not exiting. Axioms: propext, Classical.choice, Quot.sound.",
+  "novelty": "This closes three named gaps. #6859 (credited, validators): \"It does not address deposit balances or builder migration.\" Done here. #6947 (credited): \"After the upgrade to PQ the key in the registry is a new one. No link to the key of the deposit is claimed there.\" Case (N) links a PQ-placed builder's key to its deposit; (R)/(L) give each migrated builder's key. #6147: \"It assumes success and carry-over of the builder registration array, not a run connecting the states.\" Here a run from genesis connects the states.\nBuilders differ from validators, so #6859's trigger (an exit after the fork epoch) does not carry over: a top-up of an exited zero-balance builder resets its withdrawable epoch, so a late epoch shows no registration; addBuilderToRegistry reuses positions, so an index alone names no builder; a PQ deposit of a legacy key creates a builder that is already exiting, and the upgrade drops registrations whose key is the legacy key of a builder. New steps:\n(a) Position pinning. Before PQ a builder with withdrawable epoch FAR_FUTURE keeps its position and registration through every deposit step, because a replacement needs a withdrawable builder. An exit removes the registrations of its key (initiateBuilderExit), so a row alive at the crossing pins the position from the block that wrote it to the upgrade.\n(b) Builder keys are distinct along the run (Run.builderKeysDistinct), so findRev? in computeBuilders selects the traced row at position i.\n(c) From PQ each deposit step keeps the registration at each position or places a builder with the deposit's keys and address, top-up and legacy-exit branches included.\n(d) The iff. Each row belongs to a builder with FAR_FUTURE (reachable_pqRegistrationsLive). computeBuilders caps the withdrawable epoch at the current epoch only without a counted registration, and that epoch is the fork epoch, never FAR_FUTURE.\nUpstream EthLib #7750 (after the pin) preserves validator registrations only; none traces builder keys.",
+  "limitations": "The result is stated at the pinned EthLib ffee2219, where a builder exit removes the PQ registrations of its key. EthLib's newer heze branch no longer removes them at exit (EthLib #7838, \"prove the PQ registrations are never removed\", see also #7829 on that branch). The theorem is not re-checked there: its position-pinning step and the iff use the removal, and they are not claimed for the new rule.\nThe result is conditional on a run from genesis and an actual Heze to PQ crossing; no run is constructed. It assumes at least two slots per epoch, as the upstream lemma on live registrations does. Authorization means the consensus check at parent processing (key found, not exiting, source address): it is not proof of an execution transaction or of possession of a key. (R) identifies a request value in a block, not a unique occurrence. (N) names the deposit request and its block, not the step that wrote position i. It is not shown to exclude (R) or (L). Balances and withdrawable epochs after the crossing are not traced (b equals the migrated builder up to both). The result is about the EthLib model, not client code.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-evm-blueprints/pull/6859",
+      "relationship": "Credited. Validator counterpart: a migrated validator's leanXMSS key and VRF root come from one authorized Heze request. Its root is not used. Its way of opening the parent payload of a Heze block is followed in this bundle's own frame lemmas. Its limitation names builder migration."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-evm-blueprints/pull/6947",
+      "relationship": "Credited. Where a builder's ether can go from Gloas through PQ; it ties the payout address to the registering deposit. Its limitation says the PQ registry key has no link to the deposit key. Case (N) and the crossing cases give that link."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-evm-blueprints/pull/6147",
+      "relationship": "Ordered builder key handoffs that reach the PQ upgrade, assuming carried-over builder arrays. Here a run from genesis connects the states."
+    },
+    {
+      "reference": "https://github.com/ethereum/EthLib/blob/ffee2219818fbdc0d74e95989ac0fa97f3c796eb/EthLib/Consensus/Transition/UpgradePq.lean#L45-L50",
+      "relationship": "getBuilderPqRegistrations drops registrations whose key is the legacy key of a builder; computeBuilders (L115-L136) takes the last matching registration or the legacy key, capping the withdrawable epoch."
+    },
+    {
+      "reference": "https://github.com/ethereum/EthLib/blob/ffee2219818fbdc0d74e95989ac0fa97f3c796eb/EthLib/Consensus/Builders.lean#L156-L170",
+      "relationship": "initiateBuilderExit removes the PQ registration of the builder's key at the pin; the position-pinning step relies on it."
+    },
+    {
+      "reference": "https://github.com/ethereum/EthLib/blob/ffee2219818fbdc0d74e95989ac0fa97f3c796eb/EthLib/Consensus/Proofs/Transition/PqRegistrationsLiveRun.lean#L540-L550",
+      "relationship": "reachable_pqRegistrationsLive: every registration row of a reachable state belongs to a builder that has not started to exit. Used for the iff."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-evm-blueprints/pull/555",
+      "relationship": "Credited (misaka-eth). Validator keys from PQ come from a deposit, a legacy key or a registration the Heze state held; validators only, not traced to blocks."
+    },
+    {
+      "reference": "https://github.com/ethereum/EthLib/pull/7838",
+      "relationship": "Upstream, heze branch, merged after the pin: PQ registrations are never removed. The semantics differ from the pin; disclosed in the limitations."
+    }
+  ],
+  "research_direction": "Builder key provenance across the Heze to PQ upgrade in the EthLib consensus model (EIP-8483 builder PQ registrations)",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [],
+    "discovery_basis": "We started from the limitations of #6859, #6947 and #6147, which all stop before a run-level trace of builder keys through the upgrade. We compared the pinned EthLib deposit, exit, registration and upgrade rules for builders with the credited validator trace. Position reuse, top-ups and legacy deposits rule out its exit-epoch trigger, so the statement is key based. Upstream EthLib pq, heze and master after the pin were searched (through #7910) and have no such builder theorem."
+  },
+  "evidence": {
+    "kind": "formal",
+    "artifact_path": "research/artifacts/pq-builder-keys-trace-to-heze-requests.json",
+    "reproduce": "Run pnp check research/submissions/pq-builder-keys-trace-to-heze-requests.json --lean (Policy v7, EthLib@ffee2219). No dependencies. The axioms of result are propext, Classical.choice and Quot.sound."
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x215BF2d21A85010E3C2Fa20ca50E45dF476993CC",
+    "contributions": "The statement, the position-pinning, crossing and PQ placement arguments and the proofs, written with Claude (Anthropic). The consensus definitions and the lemmas on live registrations, distinct builder keys and the upgrade are upstream's (EthLib contributors). The frame lemmas follow the approach of #6859, re-proved here for builder registrations.",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0"
+  }
+}
